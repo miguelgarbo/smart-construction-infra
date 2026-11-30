@@ -10,12 +10,15 @@ all:
     app_dir: /opt/smart-construction-web/smart-construction
     back_dir: /opt/smart-construction-back/smart-construction
     db_dir: /opt/database-smart-construction/smart-construction
+    db_host: "{{ terraform_outputs.private_ip_database.value }}"
+    back_host: "{{ terraform_outputs.private_ip_back.value }}"
+    web_host: "{{ terraform_outputs.public_ip_access.value }}"
 
   children:
     app:
       hosts:
         app1:
-          ansible_host: "{{ terraform_outputs.public_ip_access.value }}"
+          ansible_host: "{{ web_host }}"
           ansible_port: 22
           ansible_ssh_common_args: >-
             -o IdentitiesOnly=yes
@@ -25,7 +28,7 @@ all:
     back:
       hosts:
         back1:
-          ansible_host: "{{ terraform_outputs.private_ip_back.value }}"
+          ansible_host: "{{ back_host }}"
           ansible_port: 22
           ansible_ssh_common_args: >-
             -o IdentitiesOnly=yes
@@ -33,11 +36,10 @@ all:
             -o UserKnownHostsFile=/dev/null
             -o ProxyCommand="ssh -i {{ ssh_key }} -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -W %h:%p ubuntu@{{ terraform_outputs.public_ip_access.value }}"
 
-
     db:
       hosts:
         db1:
-          ansible_host: "{{ terraform_outputs.private_ip_database.value }}"
+          ansible_host: "{{ db_host }}"
           ansible_port: 22
           # o banco é privado: entra pela VM da app
           ansible_ssh_common_args: >-

@@ -29,12 +29,13 @@
     mode: "0444"
     force: false
   loop: "{{ senhas.results }}"
-  no_log: true
+  no_log: false
 
-- name: Copia o compose do banco
-  ansible.builtin.copy:
-    src: compose-db.yml # vem de roles/db/files/
+- name: Adiciona o compose-db.yml
+  ansible.builtin.template:
+    src: compose-db.yml.j2
     dest: "{{ db_dir }}/compose-db.yml"
+    mode: "0644"
 
 - name: Copia a pasta dos secrets inteira com tudo dentro
   ansible.builtin.copy:

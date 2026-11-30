@@ -78,7 +78,7 @@ services:
       target: runtime
     command: ["alembic", "upgrade", "head"]
     environment:
-      SMART_API_DB_HOST: 10.0.1.104
+      SMART_API_DB_HOST: "{{ db_host }}"
       SMART_API_DB_USER: smart_migrator
       SMART_API_DB_PASSWORD_FILE: /run/secrets/migration_password
     secrets:
@@ -106,8 +106,8 @@ services:
       - "8000:8000"
     environment:
       SMART_API_ENVIRONMENT: ${SMART_API_ENVIRONMENT:-development}
-      SMART_API_ALLOWED_ORIGINS: '["http://3.237.50.159"]'
-      SMART_API_DB_HOST: 10.0.1.104
+      SMART_API_ALLOWED_ORIGINS: '["http://{{ web_host }}"]'
+      SMART_API_DB_HOST: "{{ db_host }}"
       SMART_API_DB_USER: smart_api
       SMART_API_DB_PASSWORD_FILE: /run/secrets/runtime_password
       SMART_API_REGISTRATIONS_ENABLED: ${SMART_API_REGISTRATIONS_ENABLED:-true}
@@ -147,7 +147,7 @@ services:
       target: test
     profiles: ["tools"]
     environment:
-      SMART_TEST_DB_HOST: 10.0.1.104
+      SMART_TEST_DB_HOST: "{{ db_host }}"
       SMART_TEST_DB_PASSWORD_FILE: /run/secrets/migration_password
       SMART_TEST_API_PASSWORD_FILE: /run/secrets/runtime_password
       SMART_TEST_CONTRACT_PATH: /contracts/openapi.json

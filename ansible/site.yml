@@ -3,7 +3,7 @@
   hosts: all
   become: true
   roles:
-    - docker
+    - common
 
 - name: Prepara a VM da aplicação (config, segredos)
   hosts: app

@@ -97,9 +97,9 @@ services:
       args:
         NEXT_PUBLIC_ASSETS_BASE_URL: /assets
         ASSETS_PROXY_URL: http://storage:8333/${ASSETS_BUCKET:-smart-assets}
-        API_PROXY_URL: http://10.0.1.201:8000
+        API_PROXY_URL: "http://{{ web_host }}:8000"
     environment:
-      API_INTERNAL_URL: http://10.0.1.201:8000
+      API_INTERNAL_URL: "http://{{ web_host }}:8000"
       REGISTRATIONS_UI_ENABLED: ${REGISTRATIONS_UI_ENABLED:-true}
     depends_on:
       storage-init:
@@ -114,6 +114,8 @@ services:
     image: nginx:1.28-alpine
     ports:
       - "80:80"
+    extra_hosts:
+      - "api:{{ back_host }}"
     volumes:
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
