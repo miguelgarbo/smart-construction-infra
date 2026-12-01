@@ -72,4 +72,4 @@
     hour: "2"
     job: "/opt/database.sh >> /var/log/backup-postgresql.log 2>&1"
 
-- ansible.builtin.import_tasks: restoure_setup.yml
+- ansible.builtin.import_tasks: restore_setup.yml
