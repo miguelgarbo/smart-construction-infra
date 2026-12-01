@@ -21,14 +21,6 @@
     group: ubuntu
     mode: "0755"
 
-- name: Add script de restoure do banco
-  ansible.builtin.template:
-    src: restoure_last_backup.sh.j2
-    dest: /opt/restoure_last_backup.sh
-    owner: ubuntu
-    group: ubuntu
-    mode: "0755"
-
 
 - name: Pasta de secrets do backend
   ansible.builtin.file:
