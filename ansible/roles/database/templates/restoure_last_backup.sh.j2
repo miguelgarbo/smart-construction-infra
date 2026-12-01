@@ -1,0 +1,34 @@
+#!/bin/bash
+set -e
+
+# Roda na VM do banco (db1)
+
+BUCKET="s3://smart-construction-backup/database/"
+DB_CONTAINER="smart-construction-db-1"
+DB_NAME="smart_construction"
+DB_USER="smart_migrator"
+
+APP_SSH="ssh -i {{ ansible_ssh_private_key_file }} {{ ansible_user }}@{{ app_ip }}"
+COMPOSE="cd /opt/smart-construction && docker compose -f compose.yaml -f compose.app.yaml"
+
+# 1. Descobre o backup mais recente no S3
+ARQUIVO=$(aws s3 ls $BUCKET | sort | tail -n 1 | awk '{print $4}')
+echo "Restaurando: $ARQUIVO"
+
+# 2. Para a API
+$APP_SSH "$COMPOSE stop api"
+
+# 3. Baixa o dump e copia pro container
+aws s3 cp ${BUCKET}${ARQUIVO} /tmp/backup.dump
+docker cp /tmp/backup.dump $DB_CONTAINER:/tmp/backup.dump
+
+# 4. Cria o banco (ignora o erro se já existir) e restaura
+docker exec $DB_CONTAINER createdb -U $DB_USER $DB_NAME || true
+docker exec $DB_CONTAINER pg_restore -U $DB_USER -d $DB_NAME \
+  --clean --if-exists --no-owner --no-acl /tmp/backup.dump
+
+# 5. Sobe a API de novo
+$APP_SSH "$COMPOSE up -d api"
+
+rm /tmp/backup.dump
+echo "Restore concluído."

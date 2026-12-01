@@ -22,8 +22,8 @@
     mode: "0755"
 
 - name: Add script de restoure do banco
-  ansible.builtin.copy:
-    src: restoure_last_backup.sh
+  ansible.builtin.template:
+    src: restoure_last_backup.sh.j2
     dest: /opt/restoure_last_backup.sh
     owner: ubuntu
     group: ubuntu
