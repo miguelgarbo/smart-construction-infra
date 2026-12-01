@@ -1,0 +1,49 @@
+- name: Garante o diretorio .ssh do root
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    mode: "0700"
+  become: true
+
+- name: Gera o par de chaves de restore (idempotente)
+  community.crypto.openssh_keypair:
+    path: /root/.ssh/restore_key
+    type: ed25519
+  become: true
+
+- name: Le a chave publica
+  ansible.builtin.slurp:
+    src: /root/.ssh/restore_key.pub
+  register: restore_pub
+  become: true
+
+- name: Cria o api-ctl na VM da aplicacao
+  ansible.builtin.copy:
+    dest: /usr/local/bin/api-ctl
+    mode: "0755"
+    content: |
+      #!/bin/bash
+      cd /opt/smart-construction
+      C="docker compose -f compose.yaml -f compose.app.yaml"
+      case "$SSH_ORIGINAL_COMMAND" in
+        stop)  sudo $C stop api ;;
+        start) sudo $C up -d api ;;
+        *)     echo "comando invalido"; exit 1 ;;
+      esac
+  delegate_to: "{{ groups['app'][0] }}"
+  become: true
+
+- name: Autoriza a chave na VM da aplicacao (so executa o api-ctl)
+  ansible.posix.authorized_key:
+    user: ubuntu
+    key: "{{ restore_pub.content | b64decode | trim }}"
+    key_options: 'command="/usr/local/bin/api-ctl",restrict'
+  delegate_to: "{{ groups['app'][0] }}"
+  become: true
+
+- name: Instala o script de restore na VM do banco
+  ansible.builtin.template:
+    src: restore_last_backup.sh.j2
+    dest: /opt/restore_last_backup.sh
+    mode: "0700"
+  become: true
