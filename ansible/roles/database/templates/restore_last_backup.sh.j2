@@ -16,7 +16,11 @@ $APP_SSH stop
 aws s3 cp ${BUCKET}${ARQUIVO} /tmp/backup.dump
 docker cp /tmp/backup.dump $DB_CONTAINER:/tmp/backup.dump
 
+docker compose exec -T db \
+  dropdb -U "$DB_USER" --if-exists smart_construction
+
 docker exec $DB_CONTAINER createdb -U $DB_USER $DB_NAME || true
+
 docker exec $DB_CONTAINER pg_restore -U $DB_USER -d $DB_NAME \
   --clean --if-exists --no-owner --no-acl /tmp/backup.dump
 
