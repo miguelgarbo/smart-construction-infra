@@ -2,74 +2,123 @@
 
 set -Eeuo pipefail
 
-# Baixa o ultimo backup do banco no S3 e restaura em um Postgres TEMPORARIO.
-# Nao toca no container de producao e nao publica nenhuma porta.
+# ==========================================
+# RESTAURAÇÃO REAL DO POSTGRESQL DE PRODUÇÃO
+# ==========================================
 
 S3_BUCKET="s3://smart-construction-backup/database"
 
-DB_CONTAINER="smart-construction-db-1" # so para copiar a imagem do Postgres
+DB_CONTAINER="smart-construction-db-1"
 DB_NAME="smart_construction"
 DB_USER="smart_migrator"
 
-# para rodar em outra maquina: DB_IMAGE=postgres:16 ./test_restore.sh
-DB_IMAGE="${DB_IMAGE:-$(docker inspect -f '{{.Config.Image}}' "$DB_CONTAINER")}"
+WORK_DIR=$(mktemp -d /tmp/restore_production.XXXXXX)
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
-TEST_DB="restore-test-db"
-WORK_DIR=$(mktemp -d /tmp/restore_test.XXXXXX)
+DUMP=""
 
 cleanup() {
-  docker rm -f "$TEST_DB" > /dev/null 2>&1 || true
-  rm -rf "$WORK_DIR"
+    docker exec "$DB_CONTAINER" rm -f /tmp/restore.dump \
+        >/dev/null 2>&1 || true
+
+    rm -rf "$WORK_DIR"
 }
+
 trap cleanup EXIT
 
-echo "Starting Restore Test Smart Construction database"
+echo "=========================================="
+echo " RESTAURACAO DO BANCO DE PRODUCAO"
+echo "=========================================="
 
-DUMP=$(aws s3 ls "$S3_BUCKET/" | awk '{print $4}' | sort | tail -n1 || true)
-[ -n "$DUMP" ] || { echo "No database backup found in S3" >&2; exit 1; }
+# 1. Verifica se o PostgreSQL está funcionando
 
-echo "Downloading $DUMP"
-aws s3 cp "$S3_BUCKET/$DUMP" "$WORK_DIR/$DUMP"
+docker exec "$DB_CONTAINER" \
+    pg_isready -U "$DB_USER" -d "$DB_NAME"
 
-echo "Starting temporary Postgres ($DB_IMAGE)"
-docker run -d --name "$TEST_DB" \
-  -e POSTGRES_USER="$DB_USER" \
-  -e POSTGRES_PASSWORD=restore_test \
-  -e POSTGRES_DB="$DB_NAME" \
-  "$DB_IMAGE" > /dev/null
+# 2. Busca o backup mais recente no S3
 
-# espera o init terminar (o Postgres reinicia uma vez durante o init)
-for _ in $(seq 1 60); do
-  if [[ "$(docker logs "$TEST_DB" 2>&1)" == *"init process complete"* ]] \
-    && docker exec "$TEST_DB" pg_isready -U "$DB_USER" -d "$DB_NAME" > /dev/null 2>&1; then
-    break
-  fi
-  sleep 1
-done
+DUMP=$(aws s3 ls "$S3_BUCKET/" |
+    awk '$4 ~ /\.dump$/ {print $1, $2, $4}' |
+    sort -k1,2 |
+    tail -n1 |
+    awk '{print $3}')
 
-docker cp "$WORK_DIR/$DUMP" "$TEST_DB:/tmp/restore.dump"
-
-FAILED=0
-if docker exec "$TEST_DB" pg_restore -U "$DB_USER" -d "$DB_NAME" \
-  --no-owner --no-privileges /tmp/restore.dump; then
-  echo "pg_restore finished without errors"
-else
-  echo "WARNING: pg_restore reported errors, review the output above" >&2
-  FAILED=1
+if [[ -z "$DUMP" ]]; then
+    echo "ERRO: Nenhum backup encontrado."
+    exit 1
 fi
 
-echo "Row count per table (top 15):"
-docker exec -i "$TEST_DB" psql -U "$DB_USER" -d "$DB_NAME" <<'SQL'
-SELECT table_name,
-       (xpath('/row/c/text()',
-              query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name),
-                           false, true, '')))[1]::text::int AS rows
-FROM information_schema.tables
-WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-ORDER BY rows DESC
-LIMIT 15;
-SQL
+echo "Backup selecionado: $DUMP"
 
-echo "Restore test finished"
+# 3. Baixa o backup
 
-[ "$FAILED" -eq 0 ] || exit 1
+aws s3 cp "$S3_BUCKET/$DUMP" "$WORK_DIR/restore.dump"
+
+# 4. Valida o arquivo antes de qualquer alteração
+
+docker cp "$WORK_DIR/restore.dump" \
+    "$DB_CONTAINER:/tmp/restore.dump"
+
+docker exec "$DB_CONTAINER" \
+    pg_restore --list /tmp/restore.dump >/dev/null
+
+echo "Backup validado."
+
+# 5. Cria backup de segurança do banco atual
+
+echo "Criando backup preventivo da produção..."
+
+docker exec "$DB_CONTAINER" \
+    pg_dump -U "$DB_USER" -Fc "$DB_NAME" \
+    > "$WORK_DIR/pre-restore.dump"
+
+aws s3 cp "$WORK_DIR/pre-restore.dump" \
+    "$S3_BUCKET/pre-restore/pre-restore_$TIMESTAMP.dump"
+
+echo "Backup preventivo enviado ao S3."
+
+# 6. Encerra conexões existentes
+
+docker exec "$DB_CONTAINER" \
+    psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 \
+    -c "SELECT pg_terminate_backend(pid)
+        FROM pg_stat_activity
+        WHERE datname = '$DB_NAME'
+        AND pid <> pg_backend_pid();"
+
+# 7. Apaga e recria o banco de produção
+
+echo "Recriando banco de produção..."
+
+docker exec "$DB_CONTAINER" \
+    dropdb -U "$DB_USER" --if-exists "$DB_NAME"
+
+docker exec "$DB_CONTAINER" \
+    createdb -U "$DB_USER" -O "$DB_USER" "$DB_NAME"
+
+# 8. Restaura o backup no banco de produção
+
+echo "Restaurando dados..."
+
+docker exec "$DB_CONTAINER" \
+    pg_restore \
+    -U "$DB_USER" \
+    -d "$DB_NAME" \
+    --no-owner \
+    --no-privileges \
+    --exit-on-error \
+    --single-transaction \
+    /tmp/restore.dump
+
+# 9. Verifica se o banco voltou a responder
+
+docker exec "$DB_CONTAINER" \
+    pg_isready -U "$DB_USER" -d "$DB_NAME"
+
+docker exec "$DB_CONTAINER" \
+    psql -U "$DB_USER" -d "$DB_NAME" \
+    -c "SELECT current_database(), current_timestamp;"
+
+echo "=========================================="
+echo " RESTAURACAO CONCLUIDA COM SUCESSO"
+echo "=========================================="
