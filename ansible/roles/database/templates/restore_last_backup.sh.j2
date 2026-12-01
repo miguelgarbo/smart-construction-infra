@@ -1,5 +1,6 @@
+
 #!/bin/bash
-set -e
+set -Eeuo pipefail
 
 BUCKET="s3://smart-construction-backup/database/"
 DB_CONTAINER="smart-construction-db-1"
@@ -8,23 +9,39 @@ DB_USER="smart_migrator"
 
 APP_SSH="ssh -i /root/.ssh/restore_key -o StrictHostKeyChecking=accept-new ubuntu@{{ app_private_ip }}"
 
-ARQUIVO=$(aws s3 ls $BUCKET | sort | tail -n 1 | awk '{print $4}')
+# Identifica o backup mais recente
+ARQUIVO=$(aws s3 ls "$BUCKET" | sort | tail -n 1 | awk '{print $4}')
+
+if [[ -z "$ARQUIVO" ]]; then
+    echo "ERRO: Nenhum backup encontrado no S3."
+    exit 1
+fi
+
 echo "Restaurando: $ARQUIVO"
 
+# Para a aplicação
 $APP_SSH stop
 
-aws s3 cp ${BUCKET}${ARQUIVO} /tmp/backup.dump
-docker cp /tmp/backup.dump $DB_CONTAINER:/tmp/backup.dump
+# Baixa e transfere o backup
+aws s3 cp "${BUCKET}${ARQUIVO}" /tmp/backup.dump
+docker cp /tmp/backup.dump "$DB_CONTAINER:/tmp/backup.dump"
 
-docker compose exec -T db \
-  dropdb -U "$DB_USER" --if-exists smart_construction
+# Remove e recria o banco
+docker exec "$DB_CONTAINER" dropdb -U "$DB_USER" --if-exists "$DB_NAME"
+docker exec "$DB_CONTAINER" createdb -U "$DB_USER" "$DB_NAME"
 
-docker exec $DB_CONTAINER createdb -U $DB_USER $DB_NAME || true
+# Restaura os dados
+docker exec "$DB_CONTAINER" pg_restore \
+    -U "$DB_USER" \
+    -d "$DB_NAME" \
+    --no-owner \
+    --no-acl \
+    /tmp/backup.dump
 
-docker exec $DB_CONTAINER pg_restore -U $DB_USER -d $DB_NAME \
-  --clean --if-exists --no-owner --no-acl /tmp/backup.dump
-
+# Inicia novamente a aplicação
 $APP_SSH start
 
+# Limpeza
 rm -f /tmp/backup.dump
-echo "Restore concluído."
+
+echo "Restore concluído com sucesso!"
