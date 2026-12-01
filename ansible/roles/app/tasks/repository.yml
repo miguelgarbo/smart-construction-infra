@@ -13,7 +13,7 @@
 
 - name: Cria pasta de backup
   ansible.builtin.file:
-    path: "{{ project_dir }}/backup_smart_construction"
+    path: "/opt/backup_smart_construction"
     state: directory
     owner: ubuntu
     group: ubuntu
