@@ -1,0 +1,56 @@
+
+#!/bin/bash
+set -Eeuo pipefail
+
+BUCKET="s3://smart-construction-backup/database/"
+DB_CONTAINER="smart-construction-db-1"
+DB_NAME="smart_construction"
+DB_USER="smart_migrator"
+
+APP_SSH="ssh -i /root/.ssh/restore_key -o StrictHostKeyChecking=accept-new ubuntu@{{ app_private_ip }}"
+
+# Identifica o backup mais recente
+ARQUIVO=$(aws s3 ls "$BUCKET" | sort | tail -n 1 | awk '{print $4}')
+
+if [[ -z "$ARQUIVO" ]]; then
+    echo "ERRO: Nenhum backup encontrado no S3."
+    exit 1
+fi
+
+echo "Restaurando: $ARQUIVO"
+
+# Para a aplicação
+$APP_SSH stop
+
+# Baixa e transfere o backup
+aws s3 cp "${BUCKET}${ARQUIVO}" /tmp/backup.dump
+docker cp /tmp/backup.dump "$DB_CONTAINER:/tmp/backup.dump"
+
+# Remove e recria o banco
+docker exec "$DB_CONTAINER" dropdb -U "$DB_USER" --if-exists "$DB_NAME"
+docker exec "$DB_CONTAINER" createdb -U "$DB_USER" "$DB_NAME"
+
+# Restaura os dados
+docker exec "$DB_CONTAINER" pg_restore \
+    -U "$DB_USER" \
+    -d "$DB_NAME" \
+    /tmp/backup.dump
+
+# O dropdb/createdb perde o GRANT CONNECT que o init-db.sh deu
+docker exec "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" \
+    -c "GRANT CONNECT ON DATABASE $DB_NAME TO smart_api;"
+
+# Aborta antes de subir a app se o smart_api não conseguir ler o banco
+docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 <<'SQL'
+SET ROLE smart_api;
+SELECT 1 FROM public.alembic_version LIMIT 1;
+SELECT 1 FROM smart.profissionais LIMIT 1;
+SQL
+
+# Inicia novamente a aplicação
+$APP_SSH start
+
+# Limpeza
+rm -f /tmp/backup.dump
+
+echo "Restore concluído com sucesso!"

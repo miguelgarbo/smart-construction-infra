@@ -7,11 +7,6 @@ on:
       - "terraform/**"
       - "ansible/**"
       - ".github/workflows/deploy.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "terraform/**"
-      - "ansible/**"
   workflow_dispatch:
     inputs:
       action:
@@ -32,9 +27,9 @@ env:
 jobs:
   terraform:
     name: Terraform
-    if: github.event_name != 'workflow_dispatch' || inputs.action == 'apply'
+    if: github.event_name == 'push' || inputs.action == 'apply'
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'pull_request' && 'plan' || 'production' }}
+    environment: production
     defaults:
       run:
         working-directory: terraform
@@ -69,7 +64,6 @@ jobs:
         run: terraform plan -input=false -out=tfplan
 
       - name: Apply
-        if: github.event_name != 'pull_request'
         run: terraform apply -input=false -auto-approve tfplan
 
       - name: Exporta outputs
@@ -83,7 +77,6 @@ jobs:
   ansible:
     name: Ansible
     needs: terraform
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: production
     defaults:
@@ -96,9 +89,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Instala Ansible e collections
+      - name: Instala Ansible, collections e pexpect
         run: |
-          pip install "ansible-core>=2.16,<2.18"
+          pip install "ansible-core>=2.16,<2.18" pexpect
           ansible-galaxy collection install -r requirements.yml
 
       - name: Configura chave SSH
@@ -114,6 +107,7 @@ jobs:
         env:
           ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
           ANSIBLE_FORCE_COLOR: "1"
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           APP_PUBLIC_IP: ${{ needs.terraform.outputs.app_public_ip }}
           APP_PRIVATE_IP: ${{ needs.terraform.outputs.app_private_ip }}
           DB_PRIVATE_IP: ${{ needs.terraform.outputs.db_private_ip }}
@@ -121,11 +115,8 @@ jobs:
           ansible-playbook main.yml \
             -e "app_public_ip=$APP_PUBLIC_IP" \
             -e "app_private_ip=$APP_PRIVATE_IP" \
-            -e "db_private_ip=$DB_PRIVATE_IP"
-
-      - name: Remove chave SSH
-        if: always()
-        run: rm -f ~/.ssh/smart-construction-key.pem
+            -e "db_private_ip=$DB_PRIVATE_IP" \
+            -e "admin_password=$ADMIN_PASSWORD"
 
   destroy:
     name: Terraform destroy

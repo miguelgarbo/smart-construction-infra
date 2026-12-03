@@ -78,6 +78,14 @@ resource "aws_security_group" "sec-database" {
     security_groups = [aws_security_group.sec-app.id]
   }
 
+   ingress {
+    description     = " via a ec2 do app"
+    from_port       = 20
+    to_port         = 20
+    protocol        = "tcp"
+    security_groups = [aws_security_group.sec-app.id]
+  }
+
   # Estava falhando, essa foi a solução da IA (Se precisar alterar, fique a vontade):
   egress {
     description = "Saida via NAT (apt, Docker Hub, GitHub)"
