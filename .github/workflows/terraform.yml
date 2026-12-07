@@ -55,7 +55,7 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
-      - name: Terraform Plan
+      - name: Terraform Plan JESUS LOCK
         id: terraform-plan
         run: |
           terraform plan
