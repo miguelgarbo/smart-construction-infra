@@ -55,6 +55,29 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      - name: Terraform Init
+          run: |
+            cd infa && terraform init \
+              -backend-config="bucket=${{ inputs.aws-statefile-s3-bucket }}" \
+              -backend-config="key=${{ github.event.repository.name }}" \
+              -backend-config="region=${{ inputs.aws-region }}" \
+              -backend-config="dynamodb_table=${{ inputs.aws-lock-dynamodb-table }}" 
+        - name: Terraform validate
+          run: terraform validate
+        - name: Terraform Plan
+          id: terraform-plan
+          #aqui estamos criando workspaces diferentes para os diferentes ambientes que temos
+          # ele cria dai 2 statefiles , um para cada workspace, no nosso caso dev e prod
+          run: cd infra && 
+              terraform workspace select ${{ inputs.environment }} || terraform workspace new $${{ inputs.environment }} &&
+              terraform plan -var-file="./envs/${{ inputs.enviroment }}/terraform.tfvars" -out="${{ inputs.enviroment }}.plan"
+
+        - name: Providing Infra with Terraform Apply
+          id: terraform-apply
+          run: cd infra &&
+              terraform workspace select ${{ inputs.enviroment }} || terraform workspace new ${{ inputs.environment }}
+              terraform apply "${{ inputs.enviroment }}.plan"
+
       - name: Terraform Plan JESUS LOCK
         id: terraform-plan
         run: |
