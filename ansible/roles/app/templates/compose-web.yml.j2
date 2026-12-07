@@ -61,7 +61,10 @@ services:
     entrypoint: ["node", "/opt/storage/setup.mjs"]
     volumes:
       - ./docker/storage:/opt/storage:ro
-      - ${SMART_SECRETS_DIR:-./.secrets}/storage:/secrets
+    secrets:
+      - storage_access_key
+      - storage_secret_key
+      - storage_admin_password
     networks:
       - default
     restart: "no"
@@ -97,9 +100,9 @@ services:
       args:
         NEXT_PUBLIC_ASSETS_BASE_URL: /assets
         ASSETS_PROXY_URL: http://storage:8333/${ASSETS_BUCKET:-smart-assets}
-        API_PROXY_URL: "http://{{ web_host }}:8000"
+        API_PROXY_URL: "http://{{ web_host }}"
     environment:
-      API_INTERNAL_URL: "http://{{ web_host }}:8000"
+      API_INTERNAL_URL: "http://{{ web_host }}"
       REGISTRATIONS_UI_ENABLED: ${REGISTRATIONS_UI_ENABLED:-true}
     depends_on:
       storage-init:
@@ -141,13 +144,12 @@ networks:
 
 secrets:
   storage_access_key:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/storage/access-key
-  storage_secret_key:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/storage/secret-key
-  storage_admin_password:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/storage/admin-password
+    environment: ACCESS_KEY
 
-# front precisa de admin-password, secret-key, access-key
-# back precisa de migration-password, api-password, s3-identities.json, s3-admin-password, s3-api-access-key, s3-api-secret-key, s3-bootstrap-access-key, s3-bootstrap-secret-key
-# banco precisa de migration-password, api-password
+  storage_secret_key:
+    environment: SECRET_KEY
+
+  storage_admin_password:
+    environment: ADMIN_PASSWORD
+
 

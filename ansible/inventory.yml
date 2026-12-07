@@ -14,6 +14,29 @@ all:
     back_host: "{{ terraform_outputs.private_ip_back.value }}"
     web_host: "{{ terraform_outputs.public_ip_access.value }}"
 
+    #front end stuff
+    admin_password: "{{ lookup('ansible.builtin.env', 'ADMIN_PASSWORD') }}"
+    secret_key: "{{ lookup('ansible.builtin.env', 'SECRET_KEY') }}"
+    access_key: "{{ lookup('ansible.builtin.env', 'ACCESS_KEY') }}"
+
+    #back end stuff and database
+    migration_password: "{{ lookup('ansible.builtin.env', 'MIGRATION_PASSWORD') }}"
+    api_password: "{{ lookup('ansible.builtin.env', 'API_PASSWORD') }}"
+
+    #backend stuff for s3
+    s3_identities_json: "{{ lookup('ansible.builtin.env', 'S3_IDENTITIES_JSON') }}"
+    s3_admin_password: "{{ lookup('ansible.builtin.env', 'S3_ADMIN_PASSWORD') }}"
+
+    s3_api_access_key: "{{ lookup('ansible.builtin.env', 'S3_API_ACCESS_KEY') }}"
+    s3_api_secret_key: "{{ lookup('ansible.builtin.env', 'S3_API_SECRET_KEY') }}"
+
+    s3_bootstrap_access_key: "{{ lookup('ansible.builtin.env', 'S3_BOOTSTRAP_ACCESS_KEY') }}"
+    s3_bootstrap_secret_key: "{{ lookup('ansible.builtin.env', 'S3_BOOTSTRAP_SECRET_KEY') }}"
+
+    # front precisa de admin-password, secret-key, access-key
+  # back precisa de migration-password, api-password, s3-identities.json, s3-admin-password, s3-api-access-key, s3-api-secret-key, s3-bootstrap-access-key, s3-bootstrap-secret-key
+  # banco precisa de migration-password, api-password
+
   children:
     app:
       hosts:

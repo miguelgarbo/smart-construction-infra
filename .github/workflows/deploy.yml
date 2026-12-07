@@ -1,0 +1,130 @@
+name: "Terraform Workflow"
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      aws-assume-role-arn:
+        type: string
+        required: true
+      aws-s3-bucket-statefile:
+        type: string
+        required: true
+      aws-region:
+        type: string
+        required: true
+      aws-lock-dynamodb-table:
+        type: string
+        required: true
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.8.3
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ inputs.aws-s3-bucket-statefile }}" \
+            -backend-config="key=${{ github.event.repository.name }}" \
+            -backend-config="region=${{ inputs.aws-region }}" \
+            -backend-config="dynamodb_table=${{ inputs.aws-lock-dynamodb-table }}"
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Plan
+        id: terraform-plan
+        run: |
+          terraform workspace select -or-create ${{ inputs.environment }}
+          terraform plan \
+            -var-file="./envs/${{ inputs.environment }}/terraform.tfvars" \
+            -out="${{ inputs.environment }}.plan"
+
+      - name: Terraform Apply
+        id: terraform-apply
+        run: |
+          terraform workspace select ${{ inputs.environment }}
+          terraform apply "${{ inputs.environment }}.plan"
+
+      - name: Terraform exporting outputs to JSON
+        id: terraform-output-export
+        run: |
+          terraform output --json > terraform_outputs.json
+
+  ansible:
+    name: Ansible
+    needs: terraform
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: ansible
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instala Ansible, collections e pexpect
+        run: |
+          pip install "ansible-core>=2.16,<2.18" pexpect
+          ansible-galaxy collection install -r requirements.yml
+
+      - name: Configura chave SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          test -n "$SSH_PRIVATE_KEY" || { echo "::error::Secret SSH_PRIVATE_KEY não configurado"; exit 1; }
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/smart-construction-key.pem
+          chmod 600 ~/.ssh/smart-construction-key.pem
+
+      - name: Roda o playbook
+        env:
+          ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
+          ANSIBLE_FORCE_COLOR: "1"
+
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          ACCESS_KEY: ${{ secrets.ACCESS_KEY }}
+
+          MIGRATION_PASSWORD: ${{ secrets.MIGRATION_PASSWORD }}
+          API_PASSWORD: ${{ secrets.API_PASSWORD }}
+
+          S3_IDENTITIES_JSON: ${{ secrets.S3_IDENTITIES_JSON }}
+          S3_ADMIN_PASSWORD: ${{ secrets.S3_ADMIN_PASSWORD }}
+
+          S3_API_ACCESS_KEY: ${{ secrets.S3_API_ACCESS_KEY }}
+          S3_API_SECRET_KEY: ${{ secrets.S3_API_SECRET_KEY }}
+
+          S3_BOOTSTRAP_ACCESS_KEY: ${{ secrets.S3_BOOTSTRAP_ACCESS_KEY }}
+          S3_BOOTSTRAP_SECRET_KEY: ${{ secrets.S3_BOOTSTRAP_SECRET_KEY }}
+        run: |
+          ansible-playbook site.yml 

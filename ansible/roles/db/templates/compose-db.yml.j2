@@ -32,6 +32,6 @@ volumes:
 
 secrets:
   migration_password:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/migration-password
+    environment: MIGRATION_PASSWORD
   runtime_password:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/api-password
+    environment: API_PASSWORD

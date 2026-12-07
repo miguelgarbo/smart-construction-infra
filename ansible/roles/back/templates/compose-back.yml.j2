@@ -63,12 +63,16 @@ services:
 
   backend-setup:
     image: python:3.12-slim-bookworm
-    profiles: ["tools"]
-    entrypoint:
-      ["python", "/scripts/setup_secrets.py", "--directory", "/secrets"]
-    volumes:
-      - ./backend/scripts:/scripts:ro
-      - ${SMART_SECRETS_DIR:-./.secrets}/backend:/secrets
+    profiles: ["tools"]  
+    secrets:
+      - private_bootstrap_access
+      - private_bootstrap_secret
+      - private_api_secret
+      - private_api_access
+      - private_admin_password
+      - private_identities
+      - runtime_password
+      - migration_password
     network_mode: none
 
   api-migrate:
@@ -178,18 +182,25 @@ networks:
 
 secrets:
   migration_password:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/migration-password
+    environment: MIGRATION_PASSWORD
+
   runtime_password:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/api-password
+    environment: API_PASSWORD
+
   private_identities:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/s3-identities.json
+    environment: S3_IDENTITIES_JSON
+
   private_admin_password:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/s3-admin-password
+    environment: S3_ADMIN_PASSWORD
+
   private_api_access:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/s3-api-access-key
+    environment: S3_API_ACCESS_KEY
+
   private_api_secret:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/s3-api-secret-key
+    environment: S3_API_SECRET_KEY
+
   private_bootstrap_access:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/s3-bootstrap-access-key
+    environment: S3_BOOTSTRAP_ACCESS_KEY
+
   private_bootstrap_secret:
-    file: ${SMART_SECRETS_DIR:-./.secrets}/backend/s3-bootstrap-secret-key
+    environment: S3_BOOTSTRAP_SECRET_KEY
