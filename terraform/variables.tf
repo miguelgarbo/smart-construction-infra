@@ -3,3 +3,8 @@ variable "aws_region" {
   type        = string
 }
 
+variable "aws_name_prefix" {
+  description = "Prefixo para os nomes dos recursos da AWS"
+  type        = string
+}
+
