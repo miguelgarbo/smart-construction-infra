@@ -12,6 +12,7 @@ permissions:
 jobs:
     terraform:
         uses: ./.github/workflows/terraform.yml
+        secrets: inherit
         with:
             environment: miguel-lab
             aws-region: us-east-1
