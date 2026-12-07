@@ -14,7 +14,7 @@ provider "aws" {
   default_tags {
     tags = {
       project = "smart-construction"
-      group   = "grupo-13"
+      group   = "miguelito-lab"
       managed = "terraform"
     }
   }
