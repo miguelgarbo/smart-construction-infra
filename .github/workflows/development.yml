@@ -13,7 +13,7 @@ jobs:
     terraform:
         uses: ./.github/workflows/deploy.yml
         with:
-            environment: dev
+            environment: miguel-lab
             aws-region: us-east-1
             aws-s3-bucket-statefile: smart-construction-tfstate-grupo13
             aws-lock-dynamodb-table: global-terraform-lock
