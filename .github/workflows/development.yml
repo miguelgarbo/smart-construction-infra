@@ -11,7 +11,7 @@ permissions:
 
 jobs:
     terraform:
-        uses: ./.github/workflows/deploy.yml
+        uses: ./.github/workflows/terraform.yml
         with:
             environment: miguel-lab
             aws-region: us-east-1
