@@ -6,9 +6,6 @@ on:
       environment:
         type: string
         required: true
-      aws-assume-role-arn:
-        type: string
-        required: true
       aws-s3-bucket-statefile:
         type: string
         required: true
