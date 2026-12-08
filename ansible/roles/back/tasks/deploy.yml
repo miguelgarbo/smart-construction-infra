@@ -65,7 +65,7 @@
   failed_when:
     - admin_creation.rc != 0
     - "'Administrador já existe' not in admin_creation.stdout"
-  no_log: true
+  no_log: false
 
 - name: Verifica profissões disponíveis
   ansible.builtin.command:
