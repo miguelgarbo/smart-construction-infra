@@ -50,8 +50,7 @@
   ansible.builtin.expect:
     command: >-
       docker compose
-      -f compose.yaml
-      -f compose-back.yaml
+      -f compose-back.yml
       exec -T api
       python -m app.auth.cli create
       --login admin
@@ -72,6 +71,8 @@
     argv:
       - docker
       - compose
+      - -f
+      - compose-back.yml
       - exec
       - -T
       - api
@@ -86,6 +87,8 @@
     argv:
       - docker
       - compose
+      - -f
+      - compose-back.yml
       - exec
       - -T
       - api
