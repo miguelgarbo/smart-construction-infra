@@ -55,12 +55,19 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      - name: Terraform Plan
+        id: terraform-plan
+        run: |
+          terraform workspace select -or-create ${{ inputs.environment }}
+          terraform plan \
+            -var-file="./envs/${{ inputs.environment }}/terraform.tfvars" \
+            -out="${{ inputs.environment }}.plan"
 
       - name: Providing Infra with Terraform Apply
         id: terraform-apply
         run: |
-              terraform workspace select ${{ inputs.environment }} || terraform workspace new ${{ inputs.environment }}
-              terraform apply "${{ inputs.environment }}.plan"
+          terraform workspace select ${{ inputs.environment }} || terraform workspace new ${{ inputs.environment }}
+          terraform apply "${{ inputs.environment }}.plan"
 
       - name: Terraform exporting outputs to JSON
         id: terraform-output-export
@@ -117,4 +124,4 @@ jobs:
           S3_BOOTSTRAP_ACCESS_KEY: ${{ secrets.S3_BOOTSTRAP_ACCESS_KEY }}
           S3_BOOTSTRAP_SECRET_KEY: ${{ secrets.S3_BOOTSTRAP_SECRET_KEY }}
         run: |
-          ansible-playbook site.yml 
+          ansible-playbook site.yml
