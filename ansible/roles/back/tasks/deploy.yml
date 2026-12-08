@@ -2,7 +2,6 @@
   ansible.builtin.command: docker compose -f compose-back.yml up -d --build --wait --wait-timeout 300
   args:
     chdir: "{{ back_dir }}"
-
   environment:
     MIGRATION_PASSWORD: "{{ migration_password }}"
     API_PASSWORD: "{{ api_password }}"
@@ -15,5 +14,13 @@
 
     S3_BOOTSTRAP_ACCESS_KEY: "{{ s3_bootstrap_access_key }}"
     S3_BOOTSTRAP_SECRET_KEY: "{{ s3_bootstrap_secret_key }}"
-
   no_log: true
+
+  rescue:
+    - name: Mostra diagnóstico do deploy
+      ansible.builtin.debug:
+        msg:
+          - "Falha ao subir o backend."
+          - "Código de retorno: {{ ansible_failed_result.rc | default('N/A') }}"
+          - "Erro: {{ ansible_failed_result.stderr | default('sem stderr') }}"
+          - "Saída: {{ ansible_failed_result.stdout | default('sem stdout') }}"
