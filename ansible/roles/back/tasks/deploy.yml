@@ -3,7 +3,7 @@
     MIGRATION_PASSWORD: "{{ migration_password }}"
     API_PASSWORD: "{{ api_password }}"
     S3_ADMIN_PASSWORD: "{{ s3_admin_password }}"
-    S3_IDENTITIES_JSON: "{{ s3_identities_json }}"
+    S3_IDENTITIES_JSON: "{{ s3_identities_json if s3_identities_json is string else s3_identities_json | to_json }}"
     S3_API_ACCESS_KEY: "{{ s3_api_access_key }}"
     S3_API_SECRET_KEY: "{{ s3_api_secret_key }}"
     S3_BOOTSTRAP_ACCESS_KEY: "{{ s3_bootstrap_access_key }}"
