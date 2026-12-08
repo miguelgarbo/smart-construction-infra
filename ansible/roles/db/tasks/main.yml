@@ -14,12 +14,6 @@
     dest: "{{ db_dir }}/compose-db.yml"
     mode: "0644"
 
-- name: Copia a pasta dos secrets inteira com tudo dentro
-  ansible.builtin.copy:
-    src: "{{ playbook_dir }}/.secrets"
-    dest: "{{ db_dir }}"
-    mode: "0644"
-    directory_mode: "0755"
 
 - name: Sobe o banco
   ansible.builtin.command: docker compose -f compose-db.yml up -d --wait
