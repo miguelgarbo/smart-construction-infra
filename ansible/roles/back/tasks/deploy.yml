@@ -45,3 +45,54 @@
     - name: Falha o deploy
       ansible.builtin.fail:
         msg: "Deploy do backend falhou, veja o diagnóstico acima."
+
+- name: Cria usuário administrador inicial
+  ansible.builtin.expect:
+    command: >-
+      docker compose
+      -f compose.yaml
+      -f compose-back.yaml
+      exec -T api
+      python -m app.auth.cli create
+      --login admin
+      --nome "Administrador do laboratório"
+    chdir: "{{ back_dir }}"
+    responses:
+      'Senha \(12 a 256 caracteres\):': "{{ admin_password }}"
+      "Confirme a senha:": "{{ admin_password }}"
+    timeout: 60
+  register: admin_creation
+  failed_when:
+    - admin_creation.rc != 0
+    - "'Administrador já existe' not in admin_creation.stdout"
+  no_log: true
+
+- name: Verifica profissões disponíveis
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - exec
+      - -T
+      - api
+      - python
+      - -m
+      - app.profissoes.cli
+    chdir: "{{ back_dir }}"
+  changed_when: false
+
+- name: Aplica profissões utilizando administrador
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - exec
+      - -T
+      - api
+      - python
+      - -m
+      - app.profissoes.cli
+      - --apply
+      - --admin-login
+      - admin
+    chdir: "{{ back_dir }}"
