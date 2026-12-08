@@ -53,7 +53,6 @@ services:
     networks:
       - default
       - smart-construction-net
-    read_only: true
     tmpfs: ["/tmp"]
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
@@ -93,7 +92,6 @@ services:
       - default
       - smart-construction-net
     restart: "no"
-    read_only: true
     tmpfs:
       - /tmp
     cap_drop: ["ALL"]
@@ -134,7 +132,6 @@ services:
       - smart-construction-net
     init: true
     restart: unless-stopped
-    read_only: true
     tmpfs:
       - /tmp
     cap_drop: ["ALL"]
