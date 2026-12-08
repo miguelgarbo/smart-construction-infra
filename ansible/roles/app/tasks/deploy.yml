@@ -4,6 +4,11 @@
   ansible.builtin.command: docker compose -f compose-web.yml up -d --build --wait --wait-timeout 300
   args:
     chdir: "{{ app_dir }}"
+  environment:
+    ADMIN_PASSWORD: "{{ admin_password }}"
+    SECRET_KEY: "{{ secret_key }}"
+    ACCESS_KEY: "{{ access_key }}"
+  no_log: true
 
 - name: Cria usuário administrador inicial
   ansible.builtin.expect:

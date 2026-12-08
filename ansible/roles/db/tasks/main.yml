@@ -8,7 +8,6 @@
     version: main
     force: true
 
-
 - name: Adiciona o compose-db.yml
   ansible.builtin.template:
     src: compose-db.yml.j2
@@ -26,3 +25,7 @@
   ansible.builtin.command: docker compose -f compose-db.yml up -d --wait
   args:
     chdir: "{{ db_dir }}"
+  environment:
+    MIGRATION_PASSWORD: "{{ migration_password }}"
+    API_PASSWORD: "{{ api_password }}"
+  no_log: true
