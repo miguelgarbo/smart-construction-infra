@@ -11,9 +11,4 @@
     dest: "{{ back_dir }}/compose-back.yml"
     mode: "0644"
 
-- name: Copia a pasta dos secrets inteira com tudo dentro
-  ansible.builtin.copy:
-    src: "{{ playbook_dir }}/.secrets"
-    dest: "{{ back_dir }}"
-    mode: "0644"
-    directory_mode: "0755"
+

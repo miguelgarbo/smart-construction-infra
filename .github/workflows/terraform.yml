@@ -18,6 +18,9 @@ on:
       aws-lock-dynamodb-table:
         type: string
         required: true
+      key:
+        type: string
+        required: true
 
       action:
         type: string
@@ -52,44 +55,40 @@ jobs:
       - name: Verify AWS identity
         run: aws sts get-caller-identity
 
-      - name: Terraform Init
+      - name: Syncing with remote state
         run: |
           terraform init \
             -backend-config="bucket=${{ inputs.aws-s3-bucket-statefile }}" \
-            -backend-config="key=${{ github.event.repository.name }}" \
+            -backend-config="key=${{ inputs.key }}" \
             -backend-config="region=${{ inputs.aws-region }}" \
             -backend-config="dynamodb_table=${{ inputs.aws-lock-dynamodb-table }}"
 
-      - name: Terraform Validate
+      - name: Validate Syntax
         run: terraform validate
 
-      - name: Terraform Init
-        run: |
-              terraform init \
-              -backend-config="bucket=${{ inputs.aws-statefile-s3-bucket }}" \
-              -backend-config="key=${{ github.event.repository.name }}" \
-              -backend-config="region=${{ inputs.aws-region }}" \
-              -backend-config="dynamodb_table=${{ inputs.aws-lock-dynamodb-table }}" 
-      
-      - name: Terraform validate
-        run: terraform validate
-      
-      - name: Terraform Plan
+      - name: Planning Changes
         id: terraform-plan
         run: |
-              terraform workspace select ${{ inputs.environment }} || terraform workspace new $${{ inputs.environment }} &&
-              terraform plan -var-file="./envs/${{ inputs.enviroment }}/terraform.tfvars" -out="${{ inputs.enviroment }}.plan
+          terraform workspace select -or-create ${{ inputs.environment }}
+          terraform plan \
+            -var-file="./envs/${{ inputs.environment }}/terraform.tfvars" \
+            -out="${{ inputs.environment }}.plan"
 
-      - name: Providing Infra with Terraform Apply
+      - name: Providing Infraestructure with Terraform Apply
         id: terraform-apply
         run: |
-              terraform workspace select ${{ inputs.enviroment }} || terraform workspace new ${{ inputs.environment }}
-              terraform apply "${{ inputs.enviroment }}.plan"
+          terraform workspace select ${{ inputs.environment }} || terraform workspace new ${{ inputs.environment }}
+          terraform apply "${{ inputs.environment }}.plan"
 
       - name: Terraform exporting outputs to JSON
         id: terraform-output-export
         run: |
           terraform output --json > terraform_outputs.json
+      - name: Upload Terraform outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-outputs
+          path: terraform/terraform_outputs.json
 
   ansible:
     name: Ansible
@@ -106,12 +105,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Instala Ansible, collections e pexpect
+      - name: Install Ansible, collections e pexpect
         run: |
           pip install "ansible-core>=2.16,<2.18" pexpect
           ansible-galaxy collection install -r requirements.yml
 
-      - name: Configura chave SSH
+      - name: Setup SSH key
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
@@ -120,7 +119,13 @@ jobs:
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/smart-construction-key.pem
           chmod 600 ~/.ssh/smart-construction-key.pem
 
-      - name: Roda o playbook
+      - name: Download Terraform outputs
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-outputs
+          path: terraform/
+
+      - name: Run playbook Smart Construction
         env:
           ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
           ANSIBLE_FORCE_COLOR: "1"
@@ -141,4 +146,4 @@ jobs:
           S3_BOOTSTRAP_ACCESS_KEY: ${{ secrets.S3_BOOTSTRAP_ACCESS_KEY }}
           S3_BOOTSTRAP_SECRET_KEY: ${{ secrets.S3_BOOTSTRAP_SECRET_KEY }}
         run: |
-          ansible-playbook site.yml 
+          ansible-playbook site.yml

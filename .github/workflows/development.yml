@@ -15,6 +15,7 @@ jobs:
         secrets: inherit
         with:
             environment: miguel-lab
+            key: smart-construction-infra
             aws-region: us-east-1
             aws-s3-bucket-statefile: smart-construction-tfstate-grupo13
             aws-lock-dynamodb-table: global-terraform-lock

@@ -1,4 +1,101 @@
-- name: Build e up
-  ansible.builtin.command: docker compose -f compose-back.yml up -d --build --wait --wait-timeout 300
-  args:
+- name: Sobe o backend
+  environment:
+    MIGRATION_PASSWORD: "{{ migration_password }}"
+    API_PASSWORD: "{{ api_password }}"
+    S3_ADMIN_PASSWORD: "{{ s3_admin_password }}"
+    S3_IDENTITIES_JSON: "{{ s3_identities_json if s3_identities_json is string else s3_identities_json | to_json }}"
+    S3_API_ACCESS_KEY: "{{ s3_api_access_key }}"
+    S3_API_SECRET_KEY: "{{ s3_api_secret_key }}"
+    S3_BOOTSTRAP_ACCESS_KEY: "{{ s3_bootstrap_access_key }}"
+    S3_BOOTSTRAP_SECRET_KEY: "{{ s3_bootstrap_secret_key }}"
+  block:
+    - name: Build e up
+      ansible.builtin.command: docker compose -f compose-back.yml up -d --build --wait --wait-timeout 300
+      args:
+        chdir: "{{ back_dir }}"
+      no_log: true
+
+  rescue:
+    - name: Mostra diagnóstico do deploy
+      ansible.builtin.debug:
+        msg: >-
+          {{ ['Falha ao subir o backend (rc=' ~ (ansible_failed_result.rc | default('N/A')) ~ ')']
+             + (ansible_failed_result.stderr_lines | default([]))[-30:] }}
+
+    - name: Status dos containers
+      ansible.builtin.command: docker compose -f compose-back.yml ps -a
+      args:
+        chdir: "{{ back_dir }}"
+      register: compose_ps
+      changed_when: false
+      failed_when: false
+
+    - name: Logs recentes
+      ansible.builtin.command: docker compose -f compose-back.yml logs --tail 50 --no-color
+      args:
+        chdir: "{{ back_dir }}"
+      register: compose_logs
+      changed_when: false
+      failed_when: false
+
+    - name: Exibe status e logs
+      ansible.builtin.debug:
+        msg: "{{ compose_ps.stdout_lines + compose_logs.stdout_lines }}"
+
+    - name: Falha o deploy
+      ansible.builtin.fail:
+        msg: "Deploy do backend falhou, veja o diagnóstico acima."
+
+- name: Cria usuário administrador inicial
+  ansible.builtin.expect:
+    command: >-
+      docker compose
+      -f compose-back.yml
+      exec -T api
+      python -m app.auth.cli create
+      --login admin
+      --nome "Administrador do laboratório"
+    chdir: "{{ back_dir }}"
+    responses:
+      'Senha \(12 a 256 caracteres\):': "{{ admin_password }}"
+      "Confirme a senha:": "{{ admin_password }}"
+    timeout: 60
+  register: admin_creation
+  failed_when:
+    - admin_creation.rc != 0
+    - "'Administrador já existe' not in admin_creation.stdout"
+  no_log: false
+
+- name: Verifica profissões disponíveis
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - -f
+      - compose-back.yml
+      - exec
+      - -T
+      - api
+      - python
+      - -m
+      - app.profissoes.cli
+    chdir: "{{ back_dir }}"
+  changed_when: false
+
+- name: Aplica profissões utilizando administrador
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - -f
+      - compose-back.yml
+      - exec
+      - -T
+      - api
+      - python
+      - -m
+      - app.profissoes.cli
+      - --apply
+      - --admin-login
+      - admin
     chdir: "{{ back_dir }}"
