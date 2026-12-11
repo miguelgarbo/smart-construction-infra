@@ -1,4 +1,4 @@
-name: "Terraform Workflow"
+name: "Deploy Terraform+Ansible Smart Construction"
 
 on:
   workflow_call:
@@ -6,15 +6,23 @@ on:
       environment:
         type: string
         required: true
+
       aws-s3-bucket-statefile:
         type: string
         required: true
+
       aws-region:
         type: string
         required: true
+
       aws-lock-dynamodb-table:
         type: string
         required: true
+
+      action:
+        type: string
+        required: false
+        default: apply
 
 jobs:
   terraform:
